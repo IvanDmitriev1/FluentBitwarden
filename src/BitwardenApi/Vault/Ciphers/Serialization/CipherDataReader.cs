@@ -132,6 +132,12 @@ public sealed class CipherDataReader
             return;
         }
 
+        if (typeInfo.Type == typeof(PasswordHistoryEntry))
+        {
+            GetProperty(typeInfo, nameof(PasswordHistoryEntry.Password)).CustomConverter = _stringConverter;
+            return;
+        }
+
         if (typeof(Cipher).IsAssignableFrom(typeInfo.Type) && !typeInfo.Type.IsAbstract)
             ConfigureCipherContract(typeInfo);
     }
@@ -152,11 +158,19 @@ public sealed class CipherDataReader
         {
             JsonPropertyInfo property = typeInfo.Properties[i];
             bool commonProperty = property.DeclaringType == typeof(Cipher);
-            bool isCommonPayloadField = IsProperty(property, nameof(Cipher.Name)) || IsProperty(property, nameof(Cipher.Notes));
+            bool isCommonPayloadField = IsProperty(property, nameof(Cipher.Name)) ||
+                IsProperty(property, nameof(Cipher.Notes)) ||
+                IsProperty(property, nameof(Cipher.PasswordHistory));
             if ((commonProperty && !isCommonPayloadField) || (!commonProperty && property.Set is null))
             {
                 typeInfo.Properties.RemoveAt(i);
                 continue;
+            }
+
+            if (IsProperty(property, nameof(Cipher.PasswordHistory)))
+            {
+                property.CustomConverter = new PasswordHistoryJsonConverter(
+                    (JsonTypeInfo<PasswordHistoryEntry>)_jsonOptions.GetTypeInfo(typeof(PasswordHistoryEntry)));
             }
 
             property.IsRequired = false;

@@ -15,6 +15,8 @@ namespace BitwardenApi.Vault.Ciphers.Serialization;
 [JsonSerializable(typeof(SshKeyCipher))]
 [JsonSerializable(typeof(LoginUri))]
 [JsonSerializable(typeof(List<LoginUri>))]
+[JsonSerializable(typeof(PasswordHistoryEntry))]
+[JsonSerializable(typeof(PasswordHistoryEntry[]))]
 [JsonSerializable(typeof(Fido2Credential))]
 [JsonSerializable(typeof(string))]
 [JsonSerializable(typeof(TotpValue))]

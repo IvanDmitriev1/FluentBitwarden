@@ -36,6 +36,7 @@ public abstract partial class Cipher
     public required DateTimeOffset? DeletedDate { get; set; }
 
     public CipherAttachment[] Attachments { get; set; } = [];
+    public PasswordHistoryEntry[] PasswordHistory { get; set; } = [];
 
     /// <summary>
     /// Creates an empty, unsaved cipher of the requested <paramref name="type"/>,

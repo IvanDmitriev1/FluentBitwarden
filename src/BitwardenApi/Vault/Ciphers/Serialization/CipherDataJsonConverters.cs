@@ -138,6 +138,41 @@ internal sealed class FirstFido2CredentialJsonConverter(
         => throw new NotSupportedException("Vault payload JSON is read-only.");
 }
 
+internal sealed class PasswordHistoryJsonConverter(
+    JsonTypeInfo<PasswordHistoryEntry> entryTypeInfo) : JsonConverter<PasswordHistoryEntry[]>
+{
+    public override bool HandleNull => true;
+
+    public override PasswordHistoryEntry[] Read(
+        ref Utf8JsonReader reader,
+        Type typeToConvert,
+        JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+            return [];
+
+        if (reader.TokenType != JsonTokenType.StartArray)
+            throw new JsonException("Password history must be an array or null.");
+
+        var entries = new List<PasswordHistoryEntry>();
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonTokenType.EndArray)
+                return [.. entries];
+
+            if (reader.TokenType != JsonTokenType.StartObject)
+                throw new JsonException("Each password history entry must be a JSON object.");
+
+            entries.Add(JsonSerializer.Deserialize(ref reader, entryTypeInfo));
+        }
+
+        throw new JsonException("Incomplete password history array.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, PasswordHistoryEntry[] value, JsonSerializerOptions options)
+        => throw new NotSupportedException("Vault payload JSON is read-only.");
+}
+
 internal static class VaultPayloadValueParsers
 {
     public static string ParseString(Span<byte> value) => System.Text.Encoding.UTF8.GetString(value);
