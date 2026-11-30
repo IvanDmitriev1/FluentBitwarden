@@ -166,7 +166,7 @@ public sealed partial class CipherDataReaderTests
             writer.WriteEndArray(); writer.WriteEndObject();
         });
         var dto = CreateDto(CipherType.Login, payload);
-        var reader = new BitwardenApi.Vault.Ciphers.Serialization.CipherDataReader();
+        var reader = new BitwardenApi.Vault.Ciphers.Serialization.Converters.CipherDataReader();
 
         Assert.Throws<CryptographicException>(() => reader.Read(in dto, payload, firstBase));
         var parsed = Assert.IsType<LoginCipher>(reader.Read(in dto, payload, secondBase));

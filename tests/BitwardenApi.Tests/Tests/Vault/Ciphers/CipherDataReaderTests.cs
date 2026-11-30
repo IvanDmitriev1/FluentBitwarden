@@ -1,6 +1,5 @@
 using System.Buffers;
-using System.Text.Json.Serialization.Metadata;
-using BitwardenApi.Vault.Ciphers.Serialization;
+using System.Security.Cryptography;
 using BitwardenApi.Vault.Ciphers.Responses;
 using BitwardenApi.Vault.Collections.Models;
 using BitwardenApi.Vault.Collections.Responses;
@@ -104,6 +103,41 @@ public sealed partial class CipherDataReaderTests
     }
 
     [Fact]
+    public void View_ignores_malformed_save_only_payload_properties()
+    {
+        byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
+        using var baseKey = new TestKey(keyBytes);
+        byte[] loginPayload = WritePayload(keyBytes, static (writer, key) =>
+        {
+            writer.WriteStartObject();
+            WriteEncrypted(writer, "name", "Visible login", key);
+            writer.WriteNumber("fields", 7);
+            writer.WriteNumber("uri", 7);
+            writer.WriteString("passwordRevisionDate", "invalid date");
+            writer.WriteString("autofillOnPageLoad", "invalid boolean");
+            writer.WriteEndObject();
+        });
+        var loginDto = CreateDto(CipherType.Login, loginPayload);
+
+        LoginCipher login = Assert.IsType<LoginCipher>(ParseCipher(in loginDto, loginPayload, baseKey));
+
+        Assert.Equal("Visible login", login.Name);
+
+        byte[] notePayload = WritePayload(keyBytes, static (writer, key) =>
+        {
+            writer.WriteStartObject();
+            WriteEncrypted(writer, "name", "Visible note", key);
+            writer.WriteString("type", "invalid type");
+            writer.WriteEndObject();
+        });
+        var noteDto = CreateDto(CipherType.SecureNote, notePayload);
+
+        SecureNoteCipher note = Assert.IsType<SecureNoteCipher>(ParseCipher(in noteDto, notePayload, baseKey));
+
+        Assert.Equal("Visible note", note.Name);
+    }
+
+    [Fact]
     public void Parses_collection_name_and_access_flags_with_the_supplied_key()
     {
         byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
@@ -199,7 +233,7 @@ public sealed partial class CipherDataReaderTests
         byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
         using var baseKey = new TestKey(keyBytes);
         long setupStart = GC.GetAllocatedBytesForCurrentThread();
-        var parser = new BitwardenApi.Vault.Ciphers.Serialization.CipherDataReader();
+        var parser = new BitwardenApi.Vault.Ciphers.Serialization.Converters.CipherDataReader();
         long setupBytes = GC.GetAllocatedBytesForCurrentThread() - setupStart;
 
         byte[] loginPayload = CreateLoginPayload(keyBytes);
@@ -418,7 +452,7 @@ public sealed partial class CipherDataReaderTests
     }
 
     [Fact]
-    public void Parses_uri_lists_skips_unknown_nested_members_and_only_the_first_fido2_credential()
+    public void Parses_uri_lists_and_projects_the_first_fido2_credential()
     {
         byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
         using var baseKey = new TestKey(keyBytes);
@@ -436,7 +470,6 @@ public sealed partial class CipherDataReaderTests
             writer.WritePropertyName("fido2Credentials");
             writer.WriteStartArray();
             WriteFido2Credential(writer, key, "12345678-1234-5678-9abc-def012345678");
-            writer.WriteStringValue("syntactically valid but not an encrypted credential");
             writer.WriteEndArray();
             writer.WriteEndObject();
         });
@@ -461,6 +494,67 @@ public sealed partial class CipherDataReaderTests
         Assert.Equal(0u, credential.Counter);
         Assert.False(credential.Discoverable);
         Assert.Equal(DateTimeOffset.Parse("2026-09-30T12:00:00Z"), credential.CreationDate);
+    }
+
+    [Fact]
+    public void Rejects_malformed_later_fido2_credentials()
+    {
+        byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
+        using var baseKey = new TestKey(keyBytes);
+        byte[] payload = WritePayload(keyBytes, static (writer, key) =>
+        {
+            writer.WriteStartObject();
+            writer.WritePropertyName("fido2Credentials");
+            writer.WriteStartArray();
+            WriteFido2Credential(writer, key, "12345678-1234-5678-9abc-def012345678");
+            writer.WriteStringValue("not an encrypted credential");
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        });
+        var dto = CreateDto(CipherType.Login, payload);
+
+        Assert.ThrowsAny<JsonException>(() => ParseCipher(in dto, payload, baseKey));
+    }
+
+    [Fact]
+    public void Rejects_later_fido2_credential_with_invalid_typed_value()
+    {
+        byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
+        using var baseKey = new TestKey(keyBytes);
+        byte[] payload = WritePayload(keyBytes, static (writer, key) =>
+        {
+            writer.WriteStartObject();
+            writer.WritePropertyName("fido2Credentials");
+            writer.WriteStartArray();
+            WriteFido2Credential(writer, key, "12345678-1234-5678-9abc-def012345678");
+            WriteFido2Credential(writer, key, "12345678-1234-5678-9abc-def012345679", invalidCounter: true);
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        });
+        var dto = CreateDto(CipherType.Login, payload);
+
+        Assert.ThrowsAny<Exception>(() => ParseCipher(in dto, payload, baseKey));
+    }
+
+    [Fact]
+    public void Rejects_later_fido2_credential_that_cannot_be_decrypted()
+    {
+        byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
+        byte[] wrongKey = Enumerable.Range(65, 64).Select(static value => (byte)value).ToArray();
+        using var baseKey = new TestKey(keyBytes);
+        byte[] payload = WritePayload(keyBytes, (writer, key) =>
+        {
+            writer.WriteStartObject();
+            writer.WritePropertyName("fido2Credentials");
+            writer.WriteStartArray();
+            WriteFido2Credential(writer, key, "12345678-1234-5678-9abc-def012345678");
+            WriteFido2Credential(writer, wrongKey, "12345678-1234-5678-9abc-def012345679");
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        });
+        var dto = CreateDto(CipherType.Login, payload);
+
+        Assert.ThrowsAny<Exception>(() => ParseCipher(in dto, payload, baseKey));
     }
 
     [Fact]
@@ -517,34 +611,6 @@ public sealed partial class CipherDataReaderTests
         var parsed = Assert.IsType<LoginCipher>(ParseCipher(in dto, payload, baseKey));
 
         Assert.Equal("https://retained.example", Assert.Single(parsed.Uris).Value);
-    }
-
-    [Fact]
-    public void Login_uri_converter_reuses_the_supplied_list()
-    {
-        List<LoginUri> activeUris = [];
-        var options = new JsonSerializerOptions
-        {
-            TypeInfoResolver = VaultPayloadJsonContext.Default.WithAddedModifier(static typeInfo =>
-            {
-                if (typeInfo.Type == typeof(LoginUri))
-                {
-                    JsonPropertyInfo uri = typeInfo.Properties.Single(static property =>
-                        string.Equals(property.Name, nameof(LoginUri.Value), StringComparison.OrdinalIgnoreCase));
-                    uri.Name = "uri";
-                    uri.IsRequired = true;
-                }
-            })
-        };
-        var uriTypeInfo = (JsonTypeInfo<LoginUri>)options.GetTypeInfo(typeof(LoginUri));
-        var converter = new LoginUrisJsonConverter(() => activeUris, uriTypeInfo);
-
-        List<LoginUri> first = ReadLoginUriArray(converter, "[{\"uri\":\"https://first.example\"}]"u8, options);
-        List<LoginUri> second = ReadLoginUriArray(converter, "[{\"uri\":\"https://second.example\"}]"u8, options);
-
-        Assert.Same(activeUris, first);
-        Assert.Same(first, second);
-        Assert.Equal("https://second.example", Assert.Single(second).Value);
     }
 
     [Fact]
@@ -629,11 +695,30 @@ public sealed partial class CipherDataReaderTests
     }
 
     [Fact]
+    public void Legacy_scalar_uri_is_not_projected_as_a_login_uri()
+    {
+        byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
+        using var baseKey = new TestKey(keyBytes);
+        byte[] payload = WritePayload(keyBytes, static (writer, key) =>
+        {
+            writer.WriteStartObject();
+            WriteEncrypted(writer, "uri", "https://legacy.example", key);
+            writer.WriteEndObject();
+        });
+        var dto = CreateDto(CipherType.Login, payload);
+
+        LoginCipher login = Assert.IsType<LoginCipher>(ParseCipher(in dto, payload, baseKey));
+
+        Assert.Empty(login.Uris);
+    }
+
+    [Fact]
     public void Rejects_invalid_uri_values_and_invalid_match_values()
     {
         byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
         using var baseKey = new TestKey(keyBytes);
         byte[] stringMatch = CreateUriMatchPayload(keyBytes, static writer => writer.WriteString("match", "exact"));
+        byte[] numericStringMatch = CreateUriMatchPayload(keyBytes, static writer => writer.WriteString("match", "0"));
         byte[] undefinedMatch = CreateUriMatchPayload(keyBytes, static writer => writer.WriteNumber("match", 99));
         byte[] nullUriList = "{\"uris\":null}"u8.ToArray();
         byte[] nonStringUri = WritePayload(keyBytes, static (writer, _) =>
@@ -658,7 +743,7 @@ public sealed partial class CipherDataReaderTests
             writer.WriteEndArray();
             writer.WriteEndObject();
         });
-        byte[][] payloads = [stringMatch, undefinedMatch, nullUriList, nonStringUri, invalidCiphertext];
+        byte[][] payloads = [stringMatch, numericStringMatch, undefinedMatch, nullUriList, nonStringUri, invalidCiphertext];
 
         foreach (byte[] payload in payloads)
         {
@@ -696,7 +781,7 @@ public sealed partial class CipherDataReaderTests
     }
 
     [Fact]
-    public void Rejects_invalid_first_fido2_credential_but_skips_later_values()
+    public void Rejects_invalid_first_fido2_credential()
     {
         byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
         using var baseKey = new TestKey(keyBytes);
@@ -720,7 +805,8 @@ public sealed partial class CipherDataReaderTests
             writer.WriteEndArray();
             writer.WriteEndObject();
         });
-        foreach (byte[] payload in new[] { invalidFirstPayload, missingRequiredPayload })
+        byte[] nullEntryPayload = "{\"fido2Credentials\":[null]}"u8.ToArray();
+        foreach (byte[] payload in new[] { invalidFirstPayload, missingRequiredPayload, nullEntryPayload })
         {
             var dto = CreateDto(CipherType.Login, payload);
             Assert.ThrowsAny<Exception>(() => ParseCipher(in dto, payload, baseKey));
@@ -788,7 +874,7 @@ public sealed partial class CipherDataReaderTests
         byte[] firstCipherKey = Enumerable.Range(65, 64).Select(static value => (byte)value).ToArray();
         byte[] secondCipherKey = Enumerable.Range(129, 64).Select(static value => (byte)value).ToArray();
         using var baseKey = new TestKey(baseKeyBytes);
-        var parser = new BitwardenApi.Vault.Ciphers.Serialization.CipherDataReader();
+        var parser = new BitwardenApi.Vault.Ciphers.Serialization.Converters.CipherDataReader();
         byte[] invalidPayload = CreateLoginPayload(secondCipherKey);
         var invalidDto = CreateDto(CipherType.Login, invalidPayload) with
         {
@@ -811,7 +897,7 @@ public sealed partial class CipherDataReaderTests
             ProtectedCipherKey = EncString.Encrypt(firstCipherKey, baseKeyBytes)
         };
         var isolated = Assert.IsType<LoginCipher>(
-            new BitwardenApi.Vault.Ciphers.Serialization.CipherDataReader()
+            new BitwardenApi.Vault.Ciphers.Serialization.Converters.CipherDataReader()
                 .Read(in otherDto, otherPayload, baseKey));
         Assert.Equal("Synthetic item", isolated.Name);
     }
@@ -823,7 +909,7 @@ public sealed partial class CipherDataReaderTests
         byte[] loginKeyBytes = Enumerable.Range(65, 64).Select(static value => (byte)value).ToArray();
         byte[] noteKeyBytes = Enumerable.Range(129, 64).Select(static value => (byte)value).ToArray();
         using var baseKey = new TestKey(baseKeyBytes);
-        var parser = new BitwardenApi.Vault.Ciphers.Serialization.CipherDataReader();
+        var parser = new BitwardenApi.Vault.Ciphers.Serialization.Converters.CipherDataReader();
 
         byte[] loginPayload = CreateLoginPayload(loginKeyBytes);
         var loginDto = CreateDto(CipherType.Login, loginPayload) with
@@ -851,81 +937,37 @@ public sealed partial class CipherDataReaderTests
     }
 
     [Fact]
-    public void Clears_scratch_after_success_copy_failure_mac_failure_and_callback_failure()
+    public void Encrypted_value_reader_clears_scratch_after_success_mac_failure_callback_failure_and_short_destination()
     {
         byte[] key = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
-        byte[] smallPayload = CreateEncryptedValuePayload(key, "small value");
-        byte[] largePayload = CreateEncryptedValuePayload(key, new string('x', 512));
+        EncString smallValue = EncString.Encrypt("small value", key);
+        EncString largeValue = EncString.Encrypt(new string('x', 512), key);
 
-        byte[] smallScratch = CreateDirtyScratch(smallPayload.Length + 64);
+        byte[] smallScratch = CreateDirtyScratch(smallValue.MaxPlaintextByteCount);
         Assert.Equal("small value".Length,
-            ParseEncryptedValueInPlace<int>(smallPayload, key, smallScratch, static value => value.Length));
+            DecodeEncryptedValueInPlace<int>(smallValue, key, smallScratch, static value => value.Length));
         AssertScratchCleared(smallScratch);
 
-        byte[] largeScratch = CreateDirtyScratch(largePayload.Length + 128);
+        byte[] largeScratch = CreateDirtyScratch(largeValue.MaxPlaintextByteCount);
         Assert.Equal(512,
-            ParseEncryptedValueInPlace<int>(largePayload, key, largeScratch, static value => value.Length));
+            DecodeEncryptedValueInPlace<int>(largeValue, key, largeScratch, static value => value.Length));
         AssertScratchCleared(largeScratch);
 
         byte[] wrongKey = Enumerable.Range(65, 64).Select(static value => (byte)value).ToArray();
-        smallScratch = CreateDirtyScratch(smallPayload.Length + 64);
-        Assert.ThrowsAny<Exception>(() => ParseEncryptedValueInPlace<int>(smallPayload, wrongKey, smallScratch, static value => value.Length));
+        smallScratch = CreateDirtyScratch(smallValue.MaxPlaintextByteCount);
+        Assert.Throws<CryptographicException>(() =>
+            DecodeEncryptedValueInPlace<int>(smallValue, wrongKey, smallScratch, static value => value.Length));
         AssertScratchCleared(smallScratch);
-        largeScratch = CreateDirtyScratch(largePayload.Length + 128);
-        Assert.ThrowsAny<Exception>(() => ParseEncryptedValueInPlace<int>(largePayload, wrongKey, largeScratch, static value => value.Length));
-        AssertScratchCleared(largeScratch);
 
-        byte[] callbackScratch = CreateDirtyScratch(smallPayload.Length + 64);
-        Assert.Throws<InvalidOperationException>(() => ParseEncryptedValueInPlace<int>(
-            smallPayload, key, callbackScratch, static _ => throw new InvalidOperationException()));
-        AssertScratchCleared(callbackScratch);
-        callbackScratch = CreateDirtyScratch(largePayload.Length + 128);
-        Assert.Throws<InvalidOperationException>(() => ParseEncryptedValueInPlace<int>(
-            largePayload, key, callbackScratch, static _ => throw new InvalidOperationException()));
+        byte[] callbackScratch = CreateDirtyScratch(largeValue.MaxPlaintextByteCount);
+        Assert.Throws<InvalidOperationException>(() => DecodeEncryptedValueInPlace<int>(
+            largeValue, key, callbackScratch, static _ => throw new InvalidOperationException()));
         AssertScratchCleared(callbackScratch);
 
-        byte[] copyScratch = CreateDirtyScratch(1);
-        Assert.ThrowsAny<Exception>(() => ParseEncryptedValueInPlace<int>(smallPayload, key, copyScratch, static value => value.Length));
-        AssertScratchCleared(copyScratch);
-    }
-
-    [Fact]
-    public void String_converter_allocation_delta_is_one_utf8_string_for_short_and_pooled_values()
-    {
-        byte[] key = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
-        string[] plaintexts = ["short plaintext", new string('p', 512)];
-        foreach (string plaintext in plaintexts)
-        {
-            byte[] payload = CreateEncryptedValuePayload(key, plaintext);
-            var stringConverter = new DecryptedValueJsonConverter<string>(key, VaultPayloadValueParsers.ParseString);
-            var lengthConverter = new DecryptedValueJsonConverter<int>(key, static value => value.Length);
-            var options = new JsonSerializerOptions();
-
-            long stringBytes = MeasureConverterAllocations(stringConverter, payload, options);
-            long lengthBytes = MeasureConverterAllocations(lengthConverter, payload, options);
-            long utf8StringBytes = MeasureUtf8StringAllocations(plaintext);
-
-            _output.WriteLine($"Converter allocations for {System.Text.Encoding.UTF8.GetByteCount(plaintext)} UTF-8 bytes: string={stringBytes} B; length-only={lengthBytes} B; standalone UTF-8 string={utf8StringBytes} B; delta={stringBytes - lengthBytes} B.");
-            Assert.Equal(utf8StringBytes, stringBytes - lengthBytes);
-        }
-    }
-
-    [Fact]
-    public void Payload_converters_do_not_write_decrypted_values()
-    {
-        var stringConverter = new DecryptedValueJsonConverter<string>(ReadOnlyMemory<byte>.Empty,
-            VaultPayloadValueParsers.ParseString);
-        var matchConverter = new UriMatchTypeJsonConverter();
-        var listConverter = new LoginUrisJsonConverter(static () => [], VaultPayloadJsonContext.Default.LoginUri);
-        var fidoConverter = new FirstFido2CredentialJsonConverter(VaultPayloadJsonContext.Default.Fido2Credential);
-        var buffer = new ArrayBufferWriter<byte>();
-        using var writer = new Utf8JsonWriter(buffer);
-        var options = new JsonSerializerOptions();
-
-        Assert.Throws<NotSupportedException>(() => stringConverter.Write(writer, "plaintext", options));
-        Assert.Throws<NotSupportedException>(() => matchConverter.Write(writer, LoginUri.MatchType.Domain, options));
-        Assert.Throws<NotSupportedException>(() => listConverter.Write(writer, [], options));
-        Assert.Throws<NotSupportedException>(() => fidoConverter.Write(writer, null, options));
+        byte[] shortScratch = CreateDirtyScratch("small value"u8.Length - 1);
+        Assert.Throws<ArgumentException>(() =>
+            DecodeEncryptedValueInPlace<int>(smallValue, key, shortScratch, static value => value.Length));
+        AssertScratchCleared(shortScratch);
     }
 
     [Fact]
@@ -944,4 +986,31 @@ public sealed partial class CipherDataReaderTests
             ParseCipher(in malformedDto, malformedPayload, baseKey));
         Assert.DoesNotContain("private-payload-marker", error.ToString(), StringComparison.Ordinal);
 }
+
+    [Theory]
+    [InlineData("privateKey")]
+    [InlineData("publicKey")]
+    [InlineData("keyFingerprint")]
+    public void Explicit_null_ssh_key_fields_are_rejected(string propertyName)
+    {
+        byte[] payload = System.Text.Encoding.UTF8.GetBytes($"{{\"{propertyName}\":null}}");
+        var dto = CreateDto(CipherType.SshKey, payload);
+        using var baseKey = new TestKey(Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray());
+
+        Assert.Throws<JsonException>(() => ParseCipher(in dto, payload, baseKey));
+    }
+
+    [Fact]
+    public void Missing_ssh_key_fields_keep_their_empty_defaults()
+    {
+        byte[] payload = "{}"u8.ToArray();
+        var dto = CreateDto(CipherType.SshKey, payload);
+        using var baseKey = new TestKey(Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray());
+
+        SshKeyCipher parsed = Assert.IsType<SshKeyCipher>(ParseCipher(in dto, payload, baseKey));
+
+        Assert.Equal(string.Empty, parsed.PrivateKey);
+        Assert.Equal(string.Empty, parsed.PublicKey.RawKey);
+        Assert.Equal(string.Empty, parsed.KeyFingerprint);
+    }
 }

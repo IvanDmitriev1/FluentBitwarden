@@ -273,12 +273,108 @@ public sealed class CipherRequestBuilderTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Build_update_request_rejects_legacy_scalar_uri_without_array_even_after_ui_adds_uri(bool addUri)
+    {
+        using var userKey = CreateUserKey();
+        var cipher = (LoginCipher)Cipher.CreateBlankCipher(CipherType.Login);
+        cipher.Id = CipherId.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        if (addUri)
+            cipher.Uris.Add(new LoginUri { Value = "https://legacy.example" });
+        byte[] data = CreateRichLoginData(
+            userKey.Key, "[]"u8.ToArray(), "[]"u8.ToArray(),
+            unsupportedTotp: false, nullUris: true, includeLegacyUri: true);
+        CipherResponse baseline = ExistingCipher(cipher, EncString.Empty, data);
+
+        Assert.Throws<InvalidOperationException>(() => CipherUpdateRequestBuilder.Build(userKey, cipher, in baseline));
+    }
+
+    [Fact]
+    public void Build_update_request_rejects_conflicting_legacy_scalar_uri()
+    {
+        using var userKey = CreateUserKey();
+        var cipher = (LoginCipher)Cipher.CreateBlankCipher(CipherType.Login);
+        cipher.Id = CipherId.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        cipher.Uris.Add(new LoginUri { Value = "https://array.example" });
+        byte[] data = CreateRichLoginData(
+            userKey.Key, "[]"u8.ToArray(), "[]"u8.ToArray(),
+            unsupportedTotp: false, includeLegacyUri: true, legacyUriConflicts: true);
+        CipherResponse baseline = ExistingCipher(cipher, EncString.Empty, data);
+
+        Assert.Throws<InvalidOperationException>(() => CipherUpdateRequestBuilder.Build(userKey, cipher, in baseline));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Build_update_request_allows_absent_null_or_empty_legacy_scalar_uri(int scalarState)
+    {
+        using var userKey = CreateUserKey();
+        var cipher = (LoginCipher)Cipher.CreateBlankCipher(CipherType.Login);
+        cipher.Id = CipherId.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        byte[] data = CreateRichLoginData(
+            userKey.Key, "[]"u8.ToArray(), "[]"u8.ToArray(), unsupportedTotp: false,
+            nullUris: true, legacyUriState: scalarState);
+        CipherResponse baseline = ExistingCipher(cipher, EncString.Empty, data);
+
+        CipherRequest request = CipherUpdateRequestBuilder.Build(userKey, cipher, in baseline);
+
+        Assert.Empty(Assert.IsType<CipherLoginRequest>(request.Login).Uris);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Build_update_request_rejects_missing_required_history_or_passkey_timestamps(bool passkey)
     {
         using var userKey = CreateUserKey();
         var cipher = (LoginCipher)Cipher.CreateBlankCipher(CipherType.Login);
         cipher.Id = CipherId.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
         CipherResponse baseline = ExistingCipher(cipher, EncString.Empty, CreateDataMissingTimestamp(userKey.Key, passkey));
+
+        Assert.ThrowsAny<JsonException>(() => CipherUpdateRequestBuilder.Build(userKey, cipher, in baseline));
+    }
+
+    [Fact]
+    public void Build_update_request_rejects_a_uri_object_missing_its_uri_member()
+    {
+        using var userKey = CreateUserKey();
+        var cipher = (LoginCipher)Cipher.CreateBlankCipher(CipherType.Login);
+        cipher.Id = CipherId.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        CipherResponse baseline = ExistingCipher(cipher, EncString.Empty, "{\"uris\":[{}]}"u8.ToArray());
+
+        Assert.ThrowsAny<JsonException>(() => CipherUpdateRequestBuilder.Build(userKey, cipher, in baseline));
+    }
+
+    [Fact]
+    public void Build_update_request_preserves_an_explicit_null_uri_member()
+    {
+        using var userKey = CreateUserKey();
+        var cipher = (LoginCipher)Cipher.CreateBlankCipher(CipherType.Login);
+        cipher.Id = CipherId.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        CipherResponse baseline = ExistingCipher(cipher, EncString.Empty, "{\"uris\":[{\"uri\":null}]}"u8.ToArray());
+
+        CipherRequest request = CipherUpdateRequestBuilder.Build(userKey, cipher, in baseline);
+
+        var uri = Assert.Single(Assert.IsType<CipherLoginRequest>(request.Login).Uris);
+        Assert.True(uri.Uri.IsEmpty);
+    }
+
+    [Theory]
+    [InlineData(CipherType.Login, "{\"fields\":7}")]
+    [InlineData(CipherType.Login, "{\"uri\":7}")]
+    [InlineData(CipherType.Login, "{\"passwordRevisionDate\":\"invalid date\"}")]
+    [InlineData(CipherType.Login, "{\"autofillOnPageLoad\":\"invalid boolean\"}")]
+    [InlineData(CipherType.SecureNote, "{\"type\":\"invalid type\"}")]
+    public void Build_update_request_rejects_malformed_save_only_properties(CipherType type, string data)
+    {
+        using var userKey = CreateUserKey();
+        Cipher cipher = Cipher.CreateBlankCipher(type);
+        cipher.Id = CipherId.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var login = (LoginCipher)Cipher.CreateBlankCipher(CipherType.Login);
+        login.Id = cipher.Id;
+        login.RevisionDate = cipher.RevisionDate;
+        CipherResponse baseline = ExistingCipher(login, EncString.Empty, System.Text.Encoding.UTF8.GetBytes(data)) with { VaultCipherType = type };
 
         Assert.ThrowsAny<JsonException>(() => CipherUpdateRequestBuilder.Build(userKey, cipher, in baseline));
     }
@@ -888,7 +984,9 @@ public sealed class CipherRequestBuilderTests
         bool duplicateUriValues = false,
         bool includeFido = false,
         bool includeLegacyUri = false,
-        bool nonCanonicalFirstFido = false)
+        bool nonCanonicalFirstFido = false,
+        bool legacyUriConflicts = false,
+        int legacyUriState = -1)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
@@ -899,8 +997,15 @@ public sealed class CipherRequestBuilderTests
             WriteEncrypted(writer, "username", "old-user", key);
             WriteEncrypted(writer, "password", "old-password", key);
             WriteEncrypted(writer, "totp", unsupportedTotp ? "unsupported format" : "JBSWY3DPEHPK3PXP", key);
-            if (includeLegacyUri)
-                WriteEncrypted(writer, "uri", "https://example.test", key);
+            if (includeLegacyUri || legacyUriState > 0)
+            {
+                if (legacyUriState == 1)
+                    writer.WriteNull("uri");
+                else if (legacyUriState == 2)
+                    WriteEncrypted(writer, "uri", string.Empty, key);
+                else
+                    WriteEncrypted(writer, "uri", legacyUriConflicts ? "https://conflict.example" : "https://example.test", key);
+            }
             writer.WritePropertyName("fields");
             writer.WriteRawValue(fields);
             writer.WritePropertyName("passwordHistory");
@@ -1087,7 +1192,8 @@ public sealed class CipherRequestBuilderTests
     }
 }
 
-[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata)]
+[JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(EncString))]
 [JsonSerializable(typeof(CipherRequest))]
+[JsonSerializable(typeof(CipherLoginRequest))]
 internal sealed partial class CipherRequestBuilderTestJsonContext : JsonSerializerContext;

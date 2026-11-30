@@ -1,7 +1,8 @@
 using MemoryPack;
-
 using BitwardenApi.Vault.Ciphers.Models;
+
 namespace BitwardenApi.Vault.Ciphers.Serialization;
+
 internal sealed class TotpValueFormatter : MemoryPackFormatter<TotpValue>
 {
     public override void Serialize<TBufferWriter>(ref MemoryPackWriter<TBufferWriter> writer, scoped ref TotpValue? value)
@@ -33,4 +34,9 @@ internal sealed class TotpValueFormatter : MemoryPackFormatter<TotpValue>
 
         value = new TotpValue(state);
     }
+}
+
+public sealed class TotpValueFormatterAttribute : MemoryPackCustomFormatterAttribute<TotpValue>
+{
+    public override IMemoryPackFormatter<TotpValue> GetFormatter() => new TotpValueFormatter();
 }

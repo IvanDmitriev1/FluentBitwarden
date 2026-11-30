@@ -4,6 +4,7 @@ using BitwardenApi.Vault.Ciphers.Models;
 using BitwardenApi.Vault.Ciphers.Requests;
 using BitwardenApi.Vault.Ciphers.Responses;
 using BitwardenApi.Vault.Ciphers.Serialization;
+using BitwardenApi.Vault.Ciphers.Serialization.Converters;
 
 namespace BitwardenApi.Vault.Ciphers;
 
@@ -36,6 +37,7 @@ public static class CipherUpdateRequestBuilder
             totp = editedLogin.Totp is null && projectedLogin.Totp is null
                 ? savedLogin.Totp
                 : EncString.Encrypt(editedLogin.Totp?.ToStorageString(), cipherKey.Key);
+
             credentials = BuildUpdatedCredentials(
                 editedLogin.Fido2Credential,
                 projectedLogin.Fido2Credential,
@@ -60,15 +62,15 @@ public static class CipherUpdateRequestBuilder
     private static CipherDataPayload DeserializeData(CipherResponse original)
         => original.VaultCipherType switch
         {
-            CipherType.Login => JsonSerializer.Deserialize(original.Data, CipherDataPayloadJsonContext.Default.LoginCipherDataPayload)
+            CipherType.Login => JsonSerializer.Deserialize(original.Data, CipherDataPayloadJsonContext.Save.LoginCipherDataPayload)
                 ?? throw new JsonException("Login cipher data cannot be null."),
-            CipherType.SecureNote => JsonSerializer.Deserialize(original.Data, CipherDataPayloadJsonContext.Default.SecureNoteCipherDataPayload)
+            CipherType.SecureNote => JsonSerializer.Deserialize(original.Data, CipherDataPayloadJsonContext.Save.SecureNoteCipherDataPayload)
                 ?? throw new JsonException("Secure note data cannot be null."),
-            CipherType.Card => JsonSerializer.Deserialize(original.Data, CipherDataPayloadJsonContext.Default.CardCipherDataPayload)
+            CipherType.Card => JsonSerializer.Deserialize(original.Data, CipherDataPayloadJsonContext.Save.CardCipherDataPayload)
                 ?? throw new JsonException("Card data cannot be null."),
-            CipherType.Identity => JsonSerializer.Deserialize(original.Data, CipherDataPayloadJsonContext.Default.IdentityCipherDataPayload)
+            CipherType.Identity => JsonSerializer.Deserialize(original.Data, CipherDataPayloadJsonContext.Save.IdentityCipherDataPayload)
                 ?? throw new JsonException("Identity data cannot be null."),
-            CipherType.SshKey => JsonSerializer.Deserialize(original.Data, CipherDataPayloadJsonContext.Default.SshKeyCipherDataPayload)
+            CipherType.SshKey => JsonSerializer.Deserialize(original.Data, CipherDataPayloadJsonContext.Save.SshKeyCipherDataPayload)
                 ?? throw new JsonException("SSH key data cannot be null."),
             _ => throw new NotSupportedException($"Cipher type {original.VaultCipherType} cannot be updated.")
         };
@@ -79,6 +81,16 @@ public static class CipherUpdateRequestBuilder
         LoginCipherDataPayload original,
         ReadOnlySpan<byte> cipherKey)
     {
+        if (original.Uris.Any(static uri => uri is null || !uri.UriPresent))
+            throw new JsonException("Each saved URI must contain a URI value.");
+
+        if (!original.Uri.IsEmpty &&
+            (original.Uris.Count == 0 ||
+             !string.Equals(original.Uri.Decode(cipherKey), original.Uris[0].Uri.Decode(cipherKey), StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException("This cipher has a legacy URI value that the editor cannot preserve.");
+        }
+
         bool unchanged = edited.Uris.Count == projected.Count;
         for (int i = 0; unchanged && i < edited.Uris.Count; i++)
         {
@@ -88,21 +100,15 @@ public static class CipherUpdateRequestBuilder
 
         if (unchanged)
         {
-            if (original.Uris is { Count: > 0 })
-                return original.Uris;
-            return original.Uri.IsEmpty ? [] : [new EncryptedLoginUri { Uri = original.Uri }];
+            if (original.Uris.Count > 0)
+                return original.Uris.Select(static uri => new EncryptedLoginUri { Uri = uri.Uri, UriChecksum = uri.UriChecksum, Match = uri.Match }).ToList();
+
+            return [];
         }
 
-        if (original.Uris?.Any(static uri => !string.IsNullOrEmpty(uri.UriChecksum) || uri.Match is null) == true)
+        if (original.Uris.Any(static uri => !string.IsNullOrEmpty(uri.UriChecksum) || uri.Match is null))
         {
             throw new InvalidOperationException("This cipher has URI metadata that the editor cannot preserve.");
-        }
-
-        if (!original.Uri.IsEmpty &&
-            (original.Uris is not { Count: > 0 } ||
-             !string.Equals(original.Uri.Decode(cipherKey), original.Uris[0].Uri.Decode(cipherKey), StringComparison.Ordinal)))
-        {
-            throw new InvalidOperationException("This cipher has a legacy URI value that the editor cannot preserve.");
         }
 
         return CipherRequestBuilder.EncryptLoginUris(edited.Uris, cipherKey);

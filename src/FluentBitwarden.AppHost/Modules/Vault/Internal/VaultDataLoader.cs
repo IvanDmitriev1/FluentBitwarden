@@ -1,4 +1,4 @@
-using BitwardenApi.Vault.Ciphers.Serialization;
+using BitwardenApi.Vault.Ciphers.Serialization.Converters;
 using FluentBitwarden.AppHost.Modules.Account.Contracts;
 using FluentBitwarden.AppHost.Modules.Vault.Persistence;
 using BitwardenApi.Vault.Serialization;

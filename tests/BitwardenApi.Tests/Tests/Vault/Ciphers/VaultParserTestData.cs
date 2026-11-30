@@ -49,7 +49,8 @@ internal static partial class VaultParserTestData
         bool nullCredentialId = false,
         bool nullCreationDate = false,
         bool includeUnknownMetadata = true,
-        bool omitRpName = false)
+        bool omitRpName = false,
+        bool invalidCounter = false)
     {
         writer.WriteStartObject();
         string credentialIdProperty = uppercase ? "CREDENTIALID" : "credentialId";
@@ -69,7 +70,7 @@ internal static partial class VaultParserTestData
         WriteEncrypted(writer, uppercase ? "USERHANDLE" : "userHandle", "AQID", key);
         WriteEncrypted(writer, uppercase ? "USERNAME" : "userName", "user", key);
         WriteEncrypted(writer, uppercase ? "USERDISPLAYNAME" : "userDisplayName", "User", key);
-        WriteEncrypted(writer, uppercase ? "COUNTER" : "counter", "0", key);
+        WriteEncrypted(writer, uppercase ? "COUNTER" : "counter", invalidCounter ? "not-a-counter" : "0", key);
         WriteEncrypted(writer, uppercase ? "DISCOVERABLE" : "discoverable", "false", key);
         if (includeCreationDate)
         {
@@ -166,14 +167,6 @@ internal static partial class VaultParserTestData
         ProtectedAttachmentKey = EncString.Empty,
         Size = BitwardenApi.Primitives.FileSize.FromBytes(size)
     };
-
-    internal static byte[] CreateEncryptedValuePayload(ReadOnlySpan<byte> key, string plaintext)
-        => WritePayload(key.ToArray(), (writer, keyBytes) =>
-        {
-            writer.WriteStartObject();
-            WriteEncrypted(writer, "value", plaintext, keyBytes);
-            writer.WriteEndObject();
-        });
 
     internal static void WriteEncrypted(Utf8JsonWriter writer, string propertyName, string value, ReadOnlySpan<byte> key)
     {

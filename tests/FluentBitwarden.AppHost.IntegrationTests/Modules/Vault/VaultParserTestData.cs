@@ -167,7 +167,7 @@ internal static partial class VaultParserTestData
     };
 
     internal static Cipher ParseCipher(ref readonly CipherResponse dto, ReadOnlySpan<byte> payload, SymmetricCryptoKey key)
-        => new BitwardenApi.Vault.Ciphers.Serialization.CipherDataReader().Read(in dto, payload, key);
+        => new BitwardenApi.Vault.Ciphers.Serialization.Converters.CipherDataReader().Read(in dto, payload, key);
 
     internal static byte[] CreateEncryptedValuePayload(ReadOnlySpan<byte> key, string plaintext)
         => WritePayload(key.ToArray(), (writer, keyBytes) =>
