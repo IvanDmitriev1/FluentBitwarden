@@ -470,6 +470,7 @@ public sealed partial class CipherDataReaderTests
             writer.WritePropertyName("fido2Credentials");
             writer.WriteStartArray();
             WriteFido2Credential(writer, key, "12345678-1234-5678-9abc-def012345678");
+            WriteFido2Credential(writer, key, "12345678-1234-5678-9abc-def012345679");
             writer.WriteEndArray();
             writer.WriteEndObject();
         });
@@ -517,7 +518,7 @@ public sealed partial class CipherDataReaderTests
     }
 
     [Fact]
-    public void Rejects_later_fido2_credential_with_invalid_typed_value()
+    public void Projects_first_fido2_credential_when_later_entry_has_invalid_typed_value()
     {
         byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
         using var baseKey = new TestKey(keyBytes);
@@ -533,11 +534,15 @@ public sealed partial class CipherDataReaderTests
         });
         var dto = CreateDto(CipherType.Login, payload);
 
-        Assert.ThrowsAny<Exception>(() => ParseCipher(in dto, payload, baseKey));
+        var parsed = Assert.IsType<LoginCipher>(ParseCipher(in dto, payload, baseKey));
+        Assert.NotNull(parsed.Fido2Credential);
+        Assert.Equal(Guid.Parse("12345678-1234-5678-9abc-def012345678").ToByteArray(bigEndian: true),
+            parsed.Fido2Credential.CredentialId);
+        Assert.Equal(0u, parsed.Fido2Credential.Counter);
     }
 
     [Fact]
-    public void Rejects_later_fido2_credential_that_cannot_be_decrypted()
+    public void Projects_first_fido2_credential_when_later_entry_cannot_be_decrypted()
     {
         byte[] keyBytes = Enumerable.Range(1, 64).Select(static value => (byte)value).ToArray();
         byte[] wrongKey = Enumerable.Range(65, 64).Select(static value => (byte)value).ToArray();
@@ -554,7 +559,11 @@ public sealed partial class CipherDataReaderTests
         });
         var dto = CreateDto(CipherType.Login, payload);
 
-        Assert.ThrowsAny<Exception>(() => ParseCipher(in dto, payload, baseKey));
+        var parsed = Assert.IsType<LoginCipher>(ParseCipher(in dto, payload, baseKey));
+        Assert.NotNull(parsed.Fido2Credential);
+        Assert.Equal(Guid.Parse("12345678-1234-5678-9abc-def012345678").ToByteArray(bigEndian: true),
+            parsed.Fido2Credential.CredentialId);
+        Assert.Equal(0u, parsed.Fido2Credential.Counter);
     }
 
     [Fact]

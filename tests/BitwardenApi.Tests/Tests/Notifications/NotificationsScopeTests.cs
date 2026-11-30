@@ -1,4 +1,5 @@
 using BitwardenApi.Notifications;
+using BitwardenApi.Tests.Infrastructure;
 using BitwardenApi.Notifications.Abstractions;
 using BitwardenApi.Notifications.Internal;
 using BitwardenApi.Notifications.Models;
@@ -14,7 +15,8 @@ public sealed class NotificationsScopeTests
     public async Task Dispatch_supported_payload_without_handler_completes()
     {
         using ServiceProvider services = new ServiceCollection().BuildServiceProvider();
-        await using var client = CreateClient(services);
+        await using var transport = new NotificationTestConnectionFactory { BlockConnect = true };
+        await using var client = CreateClient(services, transport);
 
         await client.DispatchAsync(Envelope());
     }
@@ -31,7 +33,8 @@ public sealed class NotificationsScopeTests
                 return handler;
             })
             .BuildServiceProvider();
-        await using var client = CreateClient(services);
+        await using var transport = new NotificationTestConnectionFactory { BlockConnect = true };
+        await using var client = CreateClient(services, transport);
 
         await client.DispatchAsync(Envelope());
         await client.DispatchAsync(Envelope());
@@ -49,7 +52,8 @@ public sealed class NotificationsScopeTests
         using ServiceProvider services = new ServiceCollection()
             .AddScoped<INotificationHandler<CipherChangedNotification>>(_ => handler = new ScopedHandler(expected))
             .BuildServiceProvider();
-        await using var client = CreateClient(services);
+        await using var transport = new NotificationTestConnectionFactory { BlockConnect = true };
+        await using var client = CreateClient(services, transport);
 
         InvalidOperationException actual = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             client.DispatchAsync(Envelope()));
@@ -59,8 +63,12 @@ public sealed class NotificationsScopeTests
         Assert.True(handler.Disposed);
     }
 
-    private static ServerNotificationsDispatcher CreateClient(IServiceProvider services) =>
-        new(new HubConnectionBuilder().WithUrl("http://localhost").Build(), services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System);
+    private static ServerNotificationsDispatcher CreateClient(IServiceProvider services, NotificationTestConnectionFactory transport)
+    {
+        IHubConnectionBuilder builder = new HubConnectionBuilder().WithUrl("http://notifications.bitwarden.test");
+        transport.Configure(builder);
+        return new(builder.Build(), services.GetRequiredService<IServiceScopeFactory>(), TimeProvider.System);
+    }
 
     private static NotificationEnvelope Envelope()
     {
