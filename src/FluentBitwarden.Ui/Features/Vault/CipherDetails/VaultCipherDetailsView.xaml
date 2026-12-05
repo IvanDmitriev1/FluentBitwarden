@@ -45,18 +45,74 @@
 				Content="{x:Bind Cipher, Mode=OneWay}"
 				ContentTemplateSelector="{StaticResource VaultCipherDetailsTemplateSelector}" />
 
-			<controls:CardGroup ItemsSource="{x:Bind Cipher.Attachments, Mode=OneWay}">
+			<controls:CardGroup
+				BorderBrush="Transparent"
+				BorderThickness="0"
+				ItemsSource="{x:Bind Cipher.Attachments, Mode=OneWay}"
+				Visibility="{x:Bind Cipher.Attachments, Mode=OneWay, Converter={StaticResource EmptyCollectionToVisibilityConverter}}">
 				<controls:CardGroup.ItemTemplate>
 					<DataTemplate x:DataType="attachments:CipherAttachment">
 						<controls:FieldActionRow
 							ActionText="Download"
+							AutomationProperties.AutomationId="VaultAttachmentRow"
 							AutomationProperties.Name="{x:Bind FileName}"
 							Command="{StaticResource DownloadAttachmentCommand}"
-							CommandParameter="{x:Bind}"
-							Content="{x:Bind FileName}" />
+							CommandParameter="{x:Bind}">
+							<Grid ColumnSpacing="12">
+								<Grid.ColumnDefinitions>
+									<ColumnDefinition Width="Auto" />
+									<ColumnDefinition Width="*" />
+								</Grid.ColumnDefinitions>
+								<FontIcon
+									Grid.Column="0"
+									VerticalAlignment="Center"
+									FontSize="20"
+									Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+									Glyph="&#xE8A5;" />
+								<StackPanel
+									Grid.Column="1"
+									VerticalAlignment="Center"
+									Spacing="2">
+									<TextBlock
+										Style="{StaticResource BodyStrongTextBlockStyle}"
+										Text="{x:Bind FileName}"
+										TextTrimming="CharacterEllipsis" />
+									<TextBlock
+										Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+										Style="{StaticResource BodyTextBlockStyle}"
+										Text="{x:Bind Size, Converter={StaticResource FileSizeToDisplayStringConverter}}" />
+								</StackPanel>
+							</Grid>
+						</controls:FieldActionRow>
 					</DataTemplate>
 				</controls:CardGroup.ItemTemplate>
 			</controls:CardGroup>
+
+
+			<!--  Item history  -->
+			<controls:Timeline
+				Header="{x:Bind extensions:VaultCipherExtensions.LastEditedAtFormatted(Cipher), Mode=OneWay}"
+				ToggleAutomationName="Toggle item history"
+				Visibility="{x:Bind Cipher, Mode=OneWay, Converter={StaticResource NullToVisibilityConverter}}">
+
+				<TextBlock
+					Margin="4,5,0,5"
+					Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+					Style="{StaticResource BodyStrongTextBlockStyle}"
+					Text="{x:Bind extensions:VaultCipherExtensions.AddedAtFormatted(Cipher), Mode=OneWay}"
+					TextTrimming="CharacterEllipsis"
+					TextWrapping="WrapWholeWords" />
+
+				<Button Click="ShowHistoryDialog_OnClick" Style="{StaticResource ActionButtonStyle}">
+					<StackPanel Orientation="Horizontal" Spacing="6">
+						<FontIcon
+							FontSize="16"
+							Glyph="&#xE81C;"
+							IsTextScaleFactorEnabled="False" />
+						<TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="View previous versions" />
+					</StackPanel>
+				</Button>
+			</controls:Timeline>
 		</StackPanel>
 	</ScrollViewer>
 </UserControl>

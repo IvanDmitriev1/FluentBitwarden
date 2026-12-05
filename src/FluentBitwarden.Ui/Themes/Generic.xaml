@@ -8,5 +8,7 @@
 		<ResourceDictionary Source="ms-appx:///Themes/Controls/FieldActionRowStyle.xaml" />
 		<ResourceDictionary Source="ms-appx:///Themes/Controls/CountdownRingStyle.xaml" />
 		<ResourceDictionary Source="ms-appx:///Themes/Controls/TotpCodeControlStyle.xaml" />
+		<ResourceDictionary Source="ms-appx:///Themes/Controls/TimelineStyle.xaml" />
+		<ResourceDictionary Source="ms-appx:///Themes/Controls/UriTextStyle.xaml" />
 	</ResourceDictionary.MergedDictionaries>
 </ResourceDictionary>

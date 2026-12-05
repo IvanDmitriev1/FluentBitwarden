@@ -5,10 +5,8 @@
 	<Border
 		Height="40"
 		Padding="8,0"
-		Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-		BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-		BorderThickness="1"
-		CornerRadius="4">
+		CornerRadius="4"
+		Style="{StaticResource CardBorderStyle}">
 		<Grid ColumnSpacing="8">
 			<Grid.ColumnDefinitions>
 				<ColumnDefinition Width="*" />

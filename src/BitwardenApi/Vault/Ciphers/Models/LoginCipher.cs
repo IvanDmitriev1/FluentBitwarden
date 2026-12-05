@@ -1,10 +1,8 @@
 using MemoryPack;
-
-
-
-
 using BitwardenApi.Vault.Ciphers.Serialization;
+
 namespace BitwardenApi.Vault.Ciphers.Models;
+
 [MemoryPackable]
 public sealed partial class LoginCipher : Cipher
 {

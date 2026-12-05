@@ -15,6 +15,18 @@ public sealed partial class DividedStackPanel : Panel
     private IEnumerable<UIElement> CollapsedUserChildren =>
         UserChildren.Where(static c => c.Visibility == Visibility.Collapsed);
 
+    partial void OnDividerBrushChanged() => InvalidateMeasure();
+
+    partial void OnDividerThicknessChanged()
+    {
+        foreach (var separator in _separators)
+        {
+            separator.Height = DividerThickness;
+        }
+
+        InvalidateMeasure();
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         var visible = VisibleUserChildren;
@@ -32,11 +44,12 @@ public sealed partial class DividedStackPanel : Panel
 
         totalHeight += _separators.Count * DividerThickness;
 
-        return new Size(maxWidth, totalHeight);
+        return new Size(Math.Min(maxWidth, availableSize.Width), totalHeight);
     }
 
     private void SyncSeparators(int count)
     {
+        _separators.RemoveAll(separator => !Children.Contains(separator));
         int needed = Math.Max(0, count - 1);
 
         while (_separators.Count > needed)

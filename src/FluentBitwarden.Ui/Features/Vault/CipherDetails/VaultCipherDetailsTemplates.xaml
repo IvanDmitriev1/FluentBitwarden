@@ -9,10 +9,11 @@
 	xmlns:models="using:BitwardenApi.Vault.Ciphers.Models">
 
 	<local:DownloadAttachmentCommand x:Key="DownloadAttachmentCommand" />
+	<local:OpenLoginUriCommand x:Key="OpenLoginUriCommand" />
 
 	<DataTemplate x:Key="LoginDetailsTemplate" x:DataType="models:LoginCipher">
 		<StackPanel Spacing="12">
-			<controls:CardGroup Background="{ThemeResource CardBackgroundBrush}" BorderBrush="{ThemeResource HairlineBrush}">
+			<controls:CardGroup Background="{ThemeResource CardBackgroundBrush}">
 				<controls:CardGroup.Items>
 					<controls:FieldActionRow
 						x:Uid="VaultUsernameField"
@@ -35,12 +36,41 @@
 					</controls:FieldActionRow>
 				</controls:CardGroup.Items>
 			</controls:CardGroup>
+			<controls:CardGroup
+				Background="{ThemeResource CardBackgroundBrush}"
+				BorderBrush="Transparent"
+				BorderThickness="0"
+				ItemsSource="{x:Bind Uris, Mode=OneTime}"
+				Visibility="{x:Bind Uris, Mode=OneTime, Converter={StaticResource EmptyCollectionToVisibilityConverter}}">
+				<controls:CardGroup.ItemTemplate>
+					<DataTemplate x:DataType="models:LoginUri">
+						<controls:FieldActionRow
+							x:Uid="VaultLoginUriRow"
+							AutomationProperties.AutomationId="VaultLoginUriRow"
+							AutomationProperties.Name="{x:Bind Value}"
+							Command="{StaticResource OpenLoginUriCommand}"
+							CommandParameter="{x:Bind}">
+							<controls:FieldActionRow.ActionsFlyout>
+								<MenuFlyout Placement="BottomEdgeAlignedRight">
+									<MenuFlyoutItem
+										x:Uid="VaultLoginUriCopyMenuItem"
+										AutomationProperties.AutomationId="VaultLoginUriCopyMenuItem"
+										Command="{StaticResource CopyTextCommand}"
+										CommandParameter="{x:Bind Value}"
+										Text="Copy" />
+								</MenuFlyout>
+							</controls:FieldActionRow.ActionsFlyout>
+							<controls:UriText Value="{x:Bind Value}" />
+						</controls:FieldActionRow>
+					</DataTemplate>
+				</controls:CardGroup.ItemTemplate>
+			</controls:CardGroup>
 		</StackPanel>
 	</DataTemplate>
 
 	<DataTemplate x:Key="SecureNoteDetailsTemplate" x:DataType="models:SecureNoteCipher">
 		<StackPanel Spacing="12">
-			<controls:CardGroup Background="{ThemeResource CardBackgroundBrush}" BorderBrush="{ThemeResource HairlineBrush}">
+			<controls:CardGroup Background="{ThemeResource CardBackgroundBrush}">
 				<controls:CardGroup.Items>
 					<controls:FieldActionRow
 						x:Uid="VaultSecureNoteNotes"
@@ -60,7 +90,7 @@
 
 	<DataTemplate x:Key="CardDetailsTemplate" x:DataType="models:CardCipher">
 		<StackPanel Spacing="12">
-			<controls:CardGroup Background="{ThemeResource CardBackgroundBrush}" BorderBrush="{ThemeResource HairlineBrush}">
+			<controls:CardGroup Background="{ThemeResource CardBackgroundBrush}">
 				<controls:CardGroup.Items>
 					<controls:FieldActionRow
 						x:Uid="VaultCardCardholderName"
@@ -109,7 +139,7 @@
 
 	<DataTemplate x:Key="IdentityDetailsTemplate" x:DataType="models:IdentityCipher">
 		<StackPanel Spacing="12">
-			<controls:CardGroup Background="{ThemeResource CardBackgroundBrush}" BorderBrush="{ThemeResource HairlineBrush}">
+			<controls:CardGroup Background="{ThemeResource CardBackgroundBrush}">
 				<controls:CardGroup.Items>
 					<controls:FieldActionRow
 						x:Uid="VaultIdentityTitle"
@@ -241,7 +271,7 @@
 
 	<DataTemplate x:Key="SshKeyDetailsTemplate" x:DataType="models:SshKeyCipher">
 		<StackPanel Spacing="12">
-			<controls:CardGroup Background="{ThemeResource CardBackgroundBrush}" BorderBrush="{ThemeResource HairlineBrush}">
+			<controls:CardGroup Background="{ThemeResource CardBackgroundBrush}">
 				<controls:CardGroup.Items>
 					<controls:FieldActionRow
 						x:Uid="VaultSshFingerprint"

@@ -384,6 +384,27 @@
   <data name="FieldActionRowActionsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>More actions</value>
   </data>
+  <data name="PasswordHistoryDialog.CloseButtonText" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="PasswordHistoryDialogTitle.Text" xml:space="preserve">
+    <value>Password history</value>
+  </data>
+  <data name="PasswordHistoryDialogCipherType.Text" xml:space="preserve">
+    <value>Login</value>
+  </data>
+  <data name="PasswordHistoryItemRevealButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Reveal password</value>
+  </data>
+  <data name="PasswordHistoryItemRevealButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Reveal password</value>
+  </data>
+  <data name="PasswordHistoryItemCopyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Copy password</value>
+  </data>
+  <data name="PasswordHistoryItemCopyButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Copy password</value>
+  </data>
   <data name="SshKeyApprovalDialog.PrimaryButtonText" xml:space="preserve">
     <value>Allow</value>
   </data>
@@ -443,5 +464,22 @@
   </data>
   <data name="PasskeySignInSubtitle.Text" xml:space="preserve">
     <value>This will use a passkey from your vault.</value>
+  </data>
+  <data name="VaultCipherLastEditedAtFormat" xml:space="preserve">
+    <value>Last edited {0}</value>
+    <comment>{0} is the localized date and time the item was last edited.</comment>
+  </data>
+  <data name="VaultCipherAddedAtFormat" xml:space="preserve">
+    <value>Added {0}</value>
+    <comment>{0} is the localized date and time the item was created.</comment>
+  </data>
+  <data name="VaultLoginUriRow.Label" xml:space="preserve">
+    <value>website</value>
+  </data>
+  <data name="VaultLoginUriRow.ActionText" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="VaultLoginUriCopyMenuItem.Text" xml:space="preserve">
+    <value>Copy</value>
   </data>
 </root>

@@ -1,9 +1,12 @@
 using System.Globalization;
+using Microsoft.Windows.ApplicationModel.Resources;
 
 namespace FluentBitwarden.Ui.Infrastructure.Extensions;
 
 public static class VaultCipherExtensions
 {
+    private static readonly ResourceLoader Resources = new();
+
     public static Uri? GetDefaultSiteIconUri(this Cipher? cipher)
     {
         if (cipher is not LoginCipher loginCipher)
@@ -38,14 +41,14 @@ public static class VaultCipherExtensions
     {
         return cipher is null
             ? string.Empty
-            : $"Last edited {FormatMetadataDate(cipher.RevisionDate)}";
+            : string.Format(CultureInfo.CurrentCulture, Resources.GetString("VaultCipherLastEditedAtFormat"), FormatMetadataDate(cipher.RevisionDate));
     }
 
     public static string AddedAtFormatted(this Cipher? cipher)
     {
         return cipher is null
             ? string.Empty
-            : $"Added {FormatMetadataDate(cipher.CreationDate)}";
+            : string.Format(CultureInfo.CurrentCulture, Resources.GetString("VaultCipherAddedAtFormat"), FormatMetadataDate(cipher.CreationDate));
     }
 
     private static string FormatMetadataDate(DateTimeOffset date)

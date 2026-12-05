@@ -17,10 +17,8 @@
 				Padding="28"
 				HorizontalAlignment="Stretch"
 				VerticalAlignment="Center"
-				Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-				BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-				BorderThickness="1"
-				CornerRadius="6">
+				CornerRadius="6"
+				Style="{StaticResource CardBorderStyle}">
 				<Frame
 					x:Name="StepFrame"
 					nav:NavigationHost.InitialPage="{nav:XamlType TypeName=email:SetupEmailPage}"

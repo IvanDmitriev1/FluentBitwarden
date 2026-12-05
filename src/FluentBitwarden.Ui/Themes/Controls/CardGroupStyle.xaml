@@ -5,14 +5,15 @@
 	xmlns:controls="using:FluentBitwarden.Ui.Controls">
 
 	<Style TargetType="controls:CardGroup">
+		<Setter Property="HorizontalContentAlignment" Value="Stretch" />
 		<Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-		<Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+		<Setter Property="BorderBrush" Value="{ThemeResource HairlineBrush}" />
 		<Setter Property="CornerRadius" Value="6" />
 		<Setter Property="BorderThickness" Value="1" />
 		<Setter Property="ItemsPanel">
 			<Setter.Value>
 				<ItemsPanelTemplate>
-					<controls:DividedStackPanel DividerBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+					<controls:DividedStackPanel DividerBrush="{ThemeResource HairlineBrush}" />
 				</ItemsPanelTemplate>
 			</Setter.Value>
 		</Setter>
@@ -21,6 +22,15 @@
 			<Setter.Value>
 				<ControlTemplate TargetType="controls:CardGroup">
 					<StackPanel>
+						<TextBlock
+							x:Name="HeadingTextBlock"
+							Margin="0,0,0,8"
+							AutomationProperties.HeadingLevel="Level2"
+							Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+							Style="{StaticResource BodyStrongTextBlockStyle}"
+							Text="{TemplateBinding Heading}"
+							TextWrapping="Wrap"
+							Visibility="Collapsed" />
 						<Border
 							Background="{TemplateBinding Background}"
 							BorderBrush="{TemplateBinding BorderBrush}"
@@ -28,7 +38,16 @@
 							CornerRadius="{TemplateBinding CornerRadius}">
 							<ItemsPresenter />
 						</Border>
-
+						<VisualStateManager.VisualStateGroups>
+							<VisualStateGroup x:Name="HeadingStates">
+								<VisualState x:Name="NoHeading" />
+								<VisualState x:Name="HasHeading">
+									<VisualState.Setters>
+										<Setter Target="HeadingTextBlock.Visibility" Value="Visible" />
+									</VisualState.Setters>
+								</VisualState>
+							</VisualStateGroup>
+						</VisualStateManager.VisualStateGroups>
 					</StackPanel>
 				</ControlTemplate>
 			</Setter.Value>
